@@ -23,6 +23,11 @@ function extractCookie(res) {
 describe('SOFIA LANGUAGES E2E Suite', () => {
   it('resolves supported lesson video links and rejects unsafe or malformed URLs', async () => {
     const { resolveVideoSource } = await import('../public/js/video-url.mjs');
+    const { WHATSAPP_ICON_PATH, whatsappIcon } = await import('../public/js/whatsapp-icon.mjs');
+    assert.match(WHATSAPP_ICON_PATH, /^M380\.9 97\.1/);
+    assert.match(whatsappIcon(), /viewBox="0 0 448 512"/);
+    assert.match(whatsappIcon(), /overflow="visible"/);
+    assert.match(whatsappIcon(), /fill="currentColor"/);
     assert.deepEqual(resolveVideoSource('https://youtu.be/abcdefghijk'), {
       kind: 'iframe',
       src: 'https://www.youtube-nocookie.com/embed/abcdefghijk',
@@ -78,7 +83,7 @@ describe('SOFIA LANGUAGES E2E Suite', () => {
     assert.equal(await rootIndex.text(), html);
     assert.match(html, /class="whatsapp-float"[\s\S]*?href="https:\/\/wa\.me\/212725996050"/);
     assert.match(html, /data-whatsapp-label>واتساب<\/span>/);
-    assert.match(html, /M20\.52 3\.48A11\.8 11\.8/);
+    assert.match(html, /viewBox="0 0 448 512"/);
     const stylesheet = await fetch(`${baseUrl}/css/styles.css`);
     assert.equal(stylesheet.status, 200);
     assert.match(await stylesheet.text(), /\.whatsapp-float\s*\{/);
@@ -123,7 +128,7 @@ describe('SOFIA LANGUAGES E2E Suite', () => {
 
     const offlineIndex = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
     assert.match(offlineIndex, /class="whatsapp-float"[\s\S]*?href="https:\/\/wa\.me\/212725996050"/);
-    assert.match(offlineIndex, /M20\.52 3\.48A11\.8 11\.8/);
+    assert.match(offlineIndex, /viewBox="0 0 448 512"/);
     assert.match(offlineIndex, /whatsappLabel: 'واتساب'/);
     assert.match(offlineIndex, /whatsappLabel: 'WhatsApp'/);
     assert.match(offlineIndex, /window\.sofiaAssetBase = '\.\/public\/'/);
@@ -160,6 +165,7 @@ describe('SOFIA LANGUAGES E2E Suite', () => {
     assert.match(i18n, /whatsapp_label: 'واتساب'/);
     assert.match(appJs, /updateFloatingWhatsAppLabel\(\);[\s\S]*render\(\);/);
     assert.match(appHtml, /data-whatsapp-label/);
+    assert.match(styles, /\.whatsapp-icon,[\s\S]*?flex: 0 0 32px;[\s\S]*?overflow: visible;/);
     assert.match(componentsJs, /data-video-retry/);
     assert.match(componentsJs, /data-video-refresh/);
     assert.match(componentsJs, /video_load_error/);

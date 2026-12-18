@@ -8,6 +8,7 @@ import {
   openBookingModal,
   openLessonPlayerModal,
 } from './components.js';
+import { whatsappIcon } from './whatsapp-icon.mjs';
 
 function getSiteLogoUrl(settings) {
   const configuredUrl = settings.logo_url;
@@ -452,7 +453,7 @@ export function renderHomePage({ bootstrap, selectedLanguageId, onSelectLanguage
               <div style="margin-top:8px;">
                 ${
                   whatsappClean
-                    ? `<a class="btn btn-success" target="_blank" rel="noopener" href="https://wa.me/${escapeHtml(whatsappClean)}">💬 ${escapeHtml(t('contact_whatsapp', customJson))}</a>`
+                    ? `<a class="btn btn-success whatsapp-link" target="_blank" rel="noopener" href="https://wa.me/${escapeHtml(whatsappClean)}">${whatsappIcon()}<span>${escapeHtml(t('contact_whatsapp', customJson))}</span></a>`
                     : `<div class="alert-warn">${escapeHtml(t('contact_whatsapp_unconfigured', customJson))}</div>`
                 }
               </div>

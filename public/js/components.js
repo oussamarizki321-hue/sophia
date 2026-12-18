@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { t, pickField, getLang } from './i18n.js';
 import { resolveVideoSource } from './video-url.mjs';
+import { whatsappIcon } from './whatsapp-icon.mjs';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -52,7 +53,7 @@ export function openModal(title, bodyHtml, { large = false } = {}) {
 export function openWhatsAppRequest() {
   openModal(
     t('sec_contact_title'),
-    `<a class="btn btn-success" href="https://wa.me/212725996050" target="_blank" rel="noopener noreferrer">${escapeHtml(t('contact_whatsapp'))}</a>`
+    `<a class="btn btn-success whatsapp-link" href="https://wa.me/212725996050" target="_blank" rel="noopener noreferrer">${whatsappIcon()}<span>${escapeHtml(t('contact_whatsapp'))}</span></a>`
   );
 }
 

@@ -171,15 +171,24 @@ textarea {
   outline-offset: 3px;
 }
 
-.whatsapp-float svg {
-  flex: 0 0 31px;
-  width: 31px;
-  height: 31px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.whatsapp-icon,
+.whatsapp-float svg,
+.whatsapp-link svg {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  overflow: visible;
+  fill: currentColor;
+}
+
+.whatsapp-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 
 .whatsapp-float-label {
