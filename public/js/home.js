@@ -3,12 +3,11 @@ import { t, pickField, getLang, translateResourceType, translateLevel } from './
 import {
   escapeHtml,
   showToast,
-  openWhatsAppRequest,
   openAuthModal,
   openBookingModal,
-  openLessonPlayerModal,
+  bindLessonVideoPlayer,
+  renderLessonVideoPlayer,
 } from './components.js';
-import { whatsappIcon } from './whatsapp-icon.mjs';
 
 function getSiteLogoUrl(settings) {
   const configuredUrl = settings.logo_url;
@@ -19,6 +18,22 @@ function getSiteLogoUrl(settings) {
     return '/images/sophia-logo.jpg';
   }
   return configuredUrl;
+}
+
+function priceLabel(item) {
+  return item.pricing_type === 'PAID'
+    ? `${escapeHtml(t('price_label'))}: ${Number(item.price_mad || 0)} ${escapeHtml(t('currency_mad'))}`
+    : `${escapeHtml(t('price_label'))}: ${escapeHtml(t('price_free'))}`;
+}
+
+function safeHttpUrl(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value, window.location.origin);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+  } catch {
+    return '';
+  }
 }
 
 export function renderNavbar({ bootstrap, route, onNavigate, onChangeLang, onLogoClick, onOpenAuth, onLogout }) {
@@ -103,7 +118,6 @@ export function renderHomePage({ bootstrap, selectedLanguageId, onSelectLanguage
     ? courses.filter((c) => Number(c.language_id) === Number(selectedLanguageId))
     : courses;
 
-  const whatsappClean = (settings.whatsapp_number || '').replace(/[^\d]/g, '');
   const contactAddress = pickField(settings, 'contact_address') || settings.contact_address || '';
   const rawHeroTitle = pickField(settings, 'hero_title') || '';
   const dashIdx = rawHeroTitle.indexOf('—');
@@ -127,10 +141,10 @@ export function renderHomePage({ bootstrap, selectedLanguageId, onSelectLanguage
             <div class="hero-tagline">✨ ${escapeHtml(pickField(settings, 'welcome_message'))}</div>
             <h1>${heroTitleHtml}</h1>
             <p class="hero-subtitle">${escapeHtml(pickField(settings, 'hero_subtitle'))}</p>
-            <div class="hero-cta">
-              <button class="btn btn-gold" id="hero-start-btn">▶ ${escapeHtml(t('btn_start_learning', customJson))} ›</button>
-              <button class="btn btn-outline-light" id="hero-book-btn">📅 ${escapeHtml(t('btn_book_lesson', customJson))} ›</button>
-            </div>
+          </div>
+          <div class="hero-cta">
+            <button class="btn btn-gold" id="hero-start-btn">▶ ${escapeHtml(t('btn_start_learning', customJson))} ›</button>
+            <button class="btn btn-outline-light" id="hero-book-btn">📅 ${escapeHtml(t('btn_book_lesson', customJson))} ›</button>
           </div>
         </div>
         <div class="hero-bottom-bar">
@@ -240,6 +254,7 @@ export function renderHomePage({ bootstrap, selectedLanguageId, onSelectLanguage
                   </button>
                   <button class="btn btn-outline btn-sm" data-book-course="${c.id}">📅 ${escapeHtml(t('btn_book_lesson', customJson))}</button>
                 </div>
+                <a class="btn btn-outline btn-sm course-detail-link" href="/courses/${c.id}" data-nav="/courses/${c.id}">${escapeHtml(t('btn_details', customJson))}</a>
               </article>
             `
               )
@@ -268,9 +283,12 @@ export function renderHomePage({ bootstrap, selectedLanguageId, onSelectLanguage
                 <p style="font-size:0.82rem;color:var(--purple);font-weight:700;margin:0;">${escapeHtml(pickField(rl, 'course_title'))}</p>
                 <p class="card-desc">${escapeHtml(pickField(rl, 'description'))}</p>
                 <div class="card-footer">
-                  <button class="btn btn-primary btn-sm" data-watch-lesson="${rl.id}">
+                  <a class="btn btn-primary btn-sm mobile-lesson-watch" href="/lessons/${rl.id}" data-nav="/lessons/${rl.id}">
                     ▶ ${escapeHtml(t('btn_watch_lesson', customJson))}
-                  </button>
+                  </a>
+                  <a class="btn btn-primary btn-sm desktop-lesson-detail" href="/lessons/${rl.id}" data-nav="/lessons/${rl.id}">
+                    ▶ ${escapeHtml(t('btn_details', customJson))}
+                  </a>
                 </div>
               </article>
             `
@@ -334,6 +352,7 @@ export function renderHomePage({ bootstrap, selectedLanguageId, onSelectLanguage
                   <button class="btn btn-primary btn-sm" data-book-live="${ll.id}" ${ll.seats_remaining <= 0 ? 'disabled' : ''}>
                     📅 ${escapeHtml(t('btn_book_seat', customJson))}
                   </button>
+                  <a class="btn btn-outline btn-sm" href="/live-lessons/${ll.id}" data-nav="/live-lessons/${ll.id}">${escapeHtml(t('btn_details', customJson))}</a>
                 </div>
               </article>
             `
@@ -450,13 +469,6 @@ export function renderHomePage({ bootstrap, selectedLanguageId, onSelectLanguage
                 <span>📍 ${escapeHtml(contactAddress)}</span>
                 <span>✉️ ${escapeHtml(settings.contact_email || '')}</span>
               </div>
-              <div style="margin-top:8px;">
-                ${
-                  whatsappClean
-                    ? `<a class="btn btn-success whatsapp-link" target="_blank" rel="noopener" href="https://wa.me/${escapeHtml(whatsappClean)}">${whatsappIcon()}<span>${escapeHtml(t('contact_whatsapp', customJson))}</span></a>`
-                    : `<div class="alert-warn">${escapeHtml(t('contact_whatsapp_unconfigured', customJson))}</div>`
-                }
-              </div>
             </div>
             <div class="card" style="justify-content:center;">
               <h3 class="card-title">📅 ${escapeHtml(t('btn_book_lesson', customJson))}</h3>
@@ -504,6 +516,116 @@ export function renderHomePage({ bootstrap, selectedLanguageId, onSelectLanguage
   `;
 }
 
+export function renderCourseDetails({ bootstrap, courseId }) {
+  const { courses, recorded_lessons, tests = [], resources = [] } = bootstrap;
+  const course = courses.find((item) => item.id === Number(courseId));
+  if (!course) return `<main class="container section"><div class="alert-warn">${escapeHtml(t('error_course_not_found'))}</div></main>`;
+
+  const lessons = recorded_lessons.filter((lesson) => lesson.course_id === course.id);
+  const courseTests = tests.filter((test) => test.course_id === course.id);
+  const courseResources = resources.filter((resource) => resource.course_id === course.id && resource.is_unlocked);
+
+  return `
+    <main class="container section detail-page">
+      <button class="btn btn-outline btn-sm detail-back" data-nav="/">${escapeHtml(t('back_to_courses'))}</button>
+      <section class="card detail-card">
+        <div class="card-top">
+          <span class="badge badge-level">${escapeHtml(course.language_flag)} ${escapeHtml(pickField(course, 'language_name'))} · ${escapeHtml(translateLevel(course.level))}</span>
+        </div>
+        <h1 class="card-title">${escapeHtml(pickField(course, 'title'))}</h1>
+        <p class="card-desc">${escapeHtml(pickField(course, 'description'))}</p>
+        <div class="detail-price"><strong>${priceLabel(course)}</strong></div>
+        <p class="detail-access-note">${escapeHtml(course.pricing_type === 'PAID' ? t('price_paid') : t('learning_info'))}</p>
+        <div class="card-footer">
+          <button class="btn btn-primary" data-enroll-course="${course.id}">${escapeHtml(t('btn_enroll'))}</button>
+        </div>
+      </section>
+      <section class="section detail-section">
+        <h2>${escapeHtml(t('course_lessons'))}</h2>
+        <div class="grid-2">
+          ${lessons.map((lesson) => `
+            <article class="card">
+              <span class="badge badge-level">🎬 ${Number(lesson.duration_minutes)} ${escapeHtml(t('minutes'))}</span>
+              <h3 class="card-title">${escapeHtml(pickField(lesson, 'title'))}</h3>
+              <p class="card-desc">${escapeHtml(pickField(lesson, 'description'))}</p>
+              <div class="detail-price">${priceLabel(lesson)}</div>
+              <a class="btn btn-outline btn-sm" href="/lessons/${lesson.id}" data-nav="/lessons/${lesson.id}">${escapeHtml(t('lesson_details'))}</a>
+            </article>
+          `).join('') || `<div class="alert-info">${escapeHtml(t('course_no_lessons'))}</div>`}
+        </div>
+      </section>
+      ${courseTests.length || courseResources.length ? `
+        <section class="section detail-section">
+          <h2>${escapeHtml(t('learning_info'))}</h2>
+          ${courseTests.length ? `<p>${escapeHtml(t('stu_certs_title'))}: ${courseTests.length}</p>` : ''}
+          ${courseResources.map((resource) => `<p><a href="${escapeHtml(resource.url)}" target="_blank" rel="noopener">${escapeHtml(pickField(resource, 'title'))}</a></p>`).join('')}
+        </section>
+      ` : ''}
+    </main>
+  `;
+}
+
+export async function renderLessonDetails({ lessonId, auth }) {
+  const { lesson } = await api(`/api/public/lessons/${Number(lessonId)}`);
+  const accessNote = lesson.pricing_type === 'PAID' ? t('price_paid') : t('lesson_locked');
+
+  return `
+    <main class="container section detail-page">
+      <button class="btn btn-outline btn-sm detail-back" data-nav="/courses/${lesson.course_id}">${escapeHtml(t('back_to_courses'))}</button>
+      <article class="card detail-card">
+        <div class="card-top">
+          <span class="badge badge-level">${escapeHtml(lesson.language_flag)} ${escapeHtml(pickField(lesson, 'language_name'))} · ${escapeHtml(translateLevel(lesson.level))}</span>
+        </div>
+        <h1 class="card-title">${escapeHtml(pickField(lesson, 'title'))}</h1>
+        <p class="detail-course-name">${escapeHtml(pickField(lesson, 'course_title'))}</p>
+        <p class="card-desc">${escapeHtml(pickField(lesson, 'description'))}</p>
+        <div class="detail-price">${priceLabel(lesson)}</div>
+        ${
+          lesson.is_unlocked && lesson.video_url
+            ? `<div class="lesson-page-player" data-inline-lesson-player="${lesson.id}">${renderLessonVideoPlayer(lesson)}</div>
+               ${auth.role === 'student' ? `<button class="btn btn-success" data-mark-lesson-complete="${lesson.id}">✓ ${escapeHtml(t('mark_completed'))}</button>` : ''}`
+            : lesson.is_unlocked
+              ? `<p class="alert-info">${escapeHtml(t('no_video_attached'))}</p>`
+              : `<p class="detail-access-note">${escapeHtml(accessNote)}</p>`
+        }
+      </article>
+    </main>
+  `;
+}
+
+export function renderLiveLessonDetails({ bootstrap, liveLessonId }) {
+  const lesson = bootstrap.live_lessons.find((item) => item.id === Number(liveLessonId));
+  if (!lesson) {
+    return `<main class="container section"><div class="alert-warn">${escapeHtml(t('error_live_lesson_not_found'))}</div><button class="btn btn-outline" data-nav="/"> ${escapeHtml(t('back_to_courses'))}</button></main>`;
+  }
+  const meetingUrl = safeHttpUrl(lesson.meeting_url);
+
+  return `
+    <main class="container section detail-page">
+      <button class="btn btn-outline btn-sm detail-back" data-nav="/">${escapeHtml(t('back_to_courses'))}</button>
+      <article class="card detail-card">
+        <div class="card-top">
+          <span class="badge badge-level">${escapeHtml(lesson.language_flag)} ${escapeHtml(pickField(lesson, 'language_name'))}</span>
+        </div>
+        <h1 class="card-title">${escapeHtml(pickField(lesson, 'title'))}</h1>
+        <p class="card-desc">${escapeHtml(pickField(lesson, 'description'))}</p>
+        <div class="detail-course-name">${escapeHtml(t('booking_selected_time'))}: <strong>${escapeHtml(lesson.scheduled_at.replace('T', ' '))}</strong></div>
+        <p class="detail-course-name">${escapeHtml(t('instructor'))}: ${escapeHtml(lesson.instructor_name)}</p>
+        <p class="detail-course-name">${Number(lesson.duration_minutes)} ${escapeHtml(t('minutes'))} · ${Number(lesson.seats_remaining)} ${escapeHtml(t('seats_left'))}</p>
+        <div class="detail-price">${priceLabel(lesson)}</div>
+        ${
+          meetingUrl
+            ? `<a class="btn btn-success" href="${escapeHtml(meetingUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('stu_join_live'))}</a>`
+            : `<p class="detail-access-note">${escapeHtml(t('live_join_unavailable'))}</p>`
+        }
+        <div class="card-footer">
+          <button class="btn btn-primary" data-book-live="${lesson.id}" ${lesson.seats_remaining <= 0 ? 'disabled' : ''}>${escapeHtml(t('btn_book_seat'))}</button>
+        </div>
+      </article>
+    </main>
+  `;
+}
+
 export function bindHomeEvents({ bootstrap, onRefresh, onNavigate }) {
   const requireStudentThen = (fn) => {
     if (bootstrap.auth.authenticated && bootstrap.auth.role === 'student') {
@@ -522,7 +644,6 @@ export function bindHomeEvents({ bootstrap, onRefresh, onNavigate }) {
       openAuthModal('register', onRefresh);
     }
   });
-
   const handleBookClick = (liveId = null, courseId = null) => {
     requireStudentThen(() => {
       openBookingModal({
@@ -547,28 +668,7 @@ export function bindHomeEvents({ bootstrap, onRefresh, onNavigate }) {
           onNavigate('/dashboard');
         } catch (err) {
           if (err.status === 402) {
-            openWhatsAppRequest();
-          } else {
-            showToast(err.message, 'error');
-          }
-        }
-      });
-    });
-  });
-
-  document.querySelectorAll('[data-watch-lesson]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const lessonId = Number(btn.getAttribute('data-watch-lesson'));
-      requireStudentThen(async () => {
-        try {
-          const res = await api(`/api/student/lessons/${lessonId}/access`);
-          openLessonPlayerModal(res.lesson, async (lid) => {
-            await api('/api/student/progress', { method: 'POST', body: { lesson_id: lid, completed: true } });
-            showToast(t('toast_lesson_completed'), 'success');
-          });
-        } catch (err) {
-          if (err.status === 402) {
-            openWhatsAppRequest();
+            showToast(t('price_paid'), 'info');
           } else {
             showToast(err.message, 'error');
           }
@@ -586,6 +686,31 @@ export function bindHomeEvents({ bootstrap, onRefresh, onNavigate }) {
   document.querySelectorAll('[data-book-course]').forEach((btn) => {
     btn.addEventListener('click', () => {
       handleBookClick(null, Number(btn.getAttribute('data-book-course')));
+    });
+  });
+
+  document.querySelectorAll('[data-inline-lesson-player]').forEach(async (player) => {
+    try {
+      const { lesson } = await api(`/api/public/lessons/${Number(player.getAttribute('data-inline-lesson-player'))}`);
+      bindLessonVideoPlayer(player, lesson);
+    } catch (error) {
+      player.innerHTML = `<div class="alert-warn">${escapeHtml(error.message)}</div>`;
+    }
+  });
+
+  document.querySelectorAll('[data-mark-lesson-complete]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        await api('/api/student/progress', {
+          method: 'POST',
+          body: { lesson_id: Number(btn.getAttribute('data-mark-lesson-complete')), completed: true },
+        });
+        showToast(t('toast_lesson_completed'), 'success');
+      } catch (error) {
+        showToast(error.message, 'error');
+        btn.disabled = false;
+      }
     });
   });
 

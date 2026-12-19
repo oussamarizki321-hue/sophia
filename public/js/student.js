@@ -7,7 +7,6 @@ import {
   closeModal,
   openBookingModal,
   openLessonPlayerModal,
-  openWhatsAppRequest,
 } from './components.js';
 
 export async function renderStudentDashboard({ bootstrap, activeTab = 'courses' }) {
@@ -302,11 +301,7 @@ export function bindStudentEvents({ bootstrap, onTabChange, onRefresh, onNavigat
         showToast(t('toast_enrolled'), 'success');
         onRefresh();
       } catch (err) {
-        if (err.status === 402) {
-          openWhatsAppRequest();
-        } else {
-          showToast(err.message, 'error');
-        }
+        showToast(err.status === 402 ? t('price_paid') : err.message, err.status === 402 ? 'info' : 'error');
       }
     };
   });
@@ -321,8 +316,7 @@ export function bindStudentEvents({ bootstrap, onTabChange, onRefresh, onNavigat
           onRefresh();
         });
       } catch (err) {
-        if (err.status === 402) openWhatsAppRequest();
-        else showToast(err.message, 'error');
+        showToast(err.status === 402 ? t('price_paid') : err.message, err.status === 402 ? 'info' : 'error');
       }
     };
   });
@@ -391,8 +385,7 @@ export function bindStudentEvents({ bootstrap, onTabChange, onRefresh, onNavigat
           onRefresh();
         };
       } catch (err) {
-        if (err.status === 402) openWhatsAppRequest();
-        else showToast(err.message, 'error');
+        showToast(err.message, 'error');
       }
     };
   });

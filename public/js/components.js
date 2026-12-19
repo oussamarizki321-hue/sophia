@@ -1,7 +1,6 @@
 import { api } from './api.js';
 import { t, pickField, getLang } from './i18n.js';
 import { resolveVideoSource } from './video-url.mjs';
-import { whatsappIcon } from './whatsapp-icon.mjs';
 
 export function escapeHtml(str) {
   return String(str ?? '')
@@ -50,13 +49,6 @@ export function openModal(title, bodyHtml, { large = false } = {}) {
   return root;
 }
 
-export function openWhatsAppRequest() {
-  openModal(
-    t('sec_contact_title'),
-    `<a class="btn btn-success whatsapp-link" href="https://wa.me/212725996050" target="_blank" rel="noopener noreferrer">${whatsappIcon()}<span>${escapeHtml(t('contact_whatsapp'))}</span></a>`
-  );
-}
-
 export function openAdminSecretModal(onSuccess) {
   openModal(
     t('admin_modal_title'),
@@ -87,13 +79,8 @@ export function openAdminSecretModal(onSuccess) {
       showToast(t('toast_welcome_admin'), 'success');
       onSuccess();
     } catch (err) {
-      if (err.status === 402) {
-        closeModal();
-        openWhatsAppRequest();
-      } else {
-        errEl.textContent = err.message;
-        errEl.style.display = 'block';
-      }
+      errEl.textContent = err.message;
+      errEl.style.display = 'block';
     }
   };
 }
@@ -177,23 +164,26 @@ export function openAuthModal(initialMode = 'login', onSuccess) {
 
 export function openBookingModal({ bootstrap, preselectedLiveId = null, preselectedCourseId = null, onSuccess }) {
   const { languages, courses, live_lessons } = bootstrap;
+  const selectedLive = live_lessons.find((lesson) => Number(lesson.id) === Number(preselectedLiveId));
+  const selectedCourse = courses.find((course) => Number(course.id) === Number(preselectedCourseId));
+  const initialLanguageId = selectedLive?.language_id || selectedCourse?.language_id || '';
   const liveOptions = live_lessons
     .map(
       (ll) =>
-        `<option value="${ll.id}" ${Number(preselectedLiveId) === ll.id ? 'selected' : ''}>
+        `<option value="${ll.id}" data-language-id="${ll.language_id}" ${Number(preselectedLiveId) === ll.id ? 'selected' : ''}>
           ${escapeHtml(pickField(ll, 'title'))} (${escapeHtml(ll.scheduled_at.replace('T', ' '))})
         </option>`
     )
     .join('');
 
   const langOptions = languages
-    .map((l) => `<option value="${l.id}">${escapeHtml(l.flag)} ${escapeHtml(pickField(l, 'name'))}</option>`)
+    .map((l) => `<option value="${l.id}" ${Number(initialLanguageId) === l.id ? 'selected' : ''}>${escapeHtml(l.flag)} ${escapeHtml(pickField(l, 'name'))}</option>`)
     .join('');
 
   const courseOptions = courses
     .map(
       (c) =>
-        `<option value="${c.id}" ${Number(preselectedCourseId) === c.id ? 'selected' : ''}>
+        `<option value="${c.id}" data-language-id="${c.language_id}" ${Number(preselectedCourseId) === c.id ? 'selected' : ''}>
           ${escapeHtml(pickField(c, 'title'))}
         </option>`
     )
@@ -220,7 +210,7 @@ export function openBookingModal({ bootstrap, preselectedLiveId = null, preselec
         </div>
         <div class="form-group" id="bk-lang-group">
           <label>${escapeHtml(t('select_language'))}</label>
-          <select name="language_id" class="form-control">
+          <select name="language_id" id="bk-language" class="form-control">
             ${langOptions}
           </select>
         </div>
@@ -246,24 +236,48 @@ export function openBookingModal({ bootstrap, preselectedLiveId = null, preselec
   );
 
   const typeSel = document.getElementById('bk-type');
+  const languageSel = document.getElementById('bk-language');
+  const liveSel = document.getElementById('bk-live');
+  const courseSel = document.querySelector('#bk-course-group select');
+  const datetimeInput = document.querySelector('[name="requested_datetime"]');
   const toggleFields = () => {
     const isLive = typeSel.value === 'live_lesson';
     document.getElementById('bk-live-group').style.display = isLive ? 'flex' : 'none';
     document.getElementById('bk-dt-group').style.display = isLive ? 'none' : 'flex';
+    document.getElementById('bk-course-group').style.display = typeSel.value === 'course' ? 'flex' : 'none';
+    liveSel.required = isLive;
+    datetimeInput.required = !isLive;
+  };
+  const filterOptions = (select) => {
+    Array.from(select.options).forEach((option) => {
+      if (!option.value || !option.dataset.languageId) return;
+      option.hidden = Boolean(languageSel.value) && option.dataset.languageId !== languageSel.value;
+    });
+    if (select.selectedOptions[0]?.hidden) select.value = '';
   };
   typeSel.onchange = toggleFields;
+  languageSel.onchange = () => {
+    filterOptions(liveSel);
+    filterOptions(courseSel);
+  };
   toggleFields();
+  languageSel.dispatchEvent(new Event('change'));
 
   document.getElementById('booking-form').onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const payload = Object.fromEntries(fd.entries());
     if (payload.booking_type !== 'live_lesson') delete payload.live_lesson_id;
+    if (payload.booking_type !== 'course') delete payload.course_id;
     const errEl = document.getElementById('bk-err');
     errEl.style.display = 'none';
     try {
-      await api('/api/student/bookings', { method: 'POST', body: payload });
-      closeModal();
+      const booking = await api('/api/student/bookings', { method: 'POST', body: payload });
+      openModal(
+        t('booking_submitted_title'),
+        `<p>${escapeHtml(t('booking_submitted_body'))}</p>
+         <p class="booking-reference"><strong>${escapeHtml(t('booking_reference'))}: ${Number(booking.id)}</strong></p>`
+      );
       showToast(t('toast_booking_submitted'), 'success');
       onSuccess?.();
     } catch (err) {
@@ -273,10 +287,11 @@ export function openBookingModal({ bootstrap, preselectedLiveId = null, preselec
   };
 }
 
-export function openLessonPlayerModal(lesson, onMarkComplete) {
+export function renderLessonVideoPlayer(lesson) {
   const source = resolveVideoSource(lesson.video_url);
-  const hasVideoUrl = Boolean(lesson.video_url);
-  const mediaHtml = source
+  const hasVideoUrl = Boolean(lesson.video_url || lesson.has_video);
+  const isLocked = lesson.is_unlocked === false;
+  return source
     ? `
       <div class="lesson-video-player">
         <div class="lesson-video-frame">
@@ -295,103 +310,116 @@ export function openLessonPlayerModal(lesson, onMarkComplete) {
     `
     : `
       <div class="alert-info" role="${hasVideoUrl ? 'alert' : 'status'}">
-        <p>${escapeHtml(hasVideoUrl ? t('video_invalid_url') : t('lesson_guide_msg'))}</p>
+        <p>${escapeHtml(isLocked ? t('lesson_locked') : hasVideoUrl ? t('video_invalid_url') : t('lesson_guide_msg'))}</p>
         ${
-          hasVideoUrl
+          !isLocked && hasVideoUrl
             ? `<button type="button" class="btn btn-outline btn-sm" data-video-refresh>${escapeHtml(t('video_retry'))}</button>`
             : ''
         }
       </div>
     `;
+}
 
-  openModal(
+export function bindLessonVideoPlayer(root, lesson) {
+  const source = resolveVideoSource(lesson.video_url);
+  if (!source) {
+    const retryButton = root.querySelector('[data-video-refresh]');
+    if (retryButton) {
+      retryButton.onclick = async () => {
+        retryButton.disabled = true;
+        try {
+          const result = await api(`/api/public/lessons/${Number(lesson.id)}`);
+          root.innerHTML = renderLessonVideoPlayer(result.lesson);
+          bindLessonVideoPlayer(root, result.lesson);
+        } catch (error) {
+          showToast(error.message, 'error');
+          retryButton.disabled = false;
+        }
+      };
+    }
+    return;
+  }
+
+  const media = root.querySelector('[data-lesson-video]');
+  const status = root.querySelector('[data-video-status]');
+  const retryButton = root.querySelector('[data-video-retry]');
+  let iframeTimeout;
+  let retryCount = 0;
+  const showVideoStatus = (message) => {
+    status.textContent = message;
+    status.hidden = !message;
+  };
+
+  if (source.kind === 'iframe') {
+    const startIframe = () => {
+      clearTimeout(iframeTimeout);
+      showVideoStatus(t('video_loading'));
+      const url = new URL(source.src);
+      if (retryCount) url.searchParams.set('retry', String(retryCount));
+      media.src = url.href;
+      iframeTimeout = setTimeout(() => showVideoStatus(t('video_load_error')), 15000);
+    };
+    media.addEventListener('load', () => {
+      clearTimeout(iframeTimeout);
+      showVideoStatus('');
+    });
+    media.addEventListener('error', () => {
+      clearTimeout(iframeTimeout);
+      showVideoStatus(t('video_load_error'));
+    });
+    retryButton.onclick = () => {
+      retryCount += 1;
+      startIframe();
+    };
+    startIframe();
+  } else {
+    const isHls = source.kind === 'hls';
+    const canPlayHls = media.canPlayType('application/vnd.apple.mpegurl') !== '';
+    const startVideo = () => {
+      showVideoStatus(t('video_loading'));
+      media.load();
+    };
+    media.addEventListener('loadedmetadata', () => showVideoStatus(''));
+    media.addEventListener('canplay', () => showVideoStatus(''));
+    media.addEventListener('error', () => {
+      showVideoStatus(isHls && !canPlayHls ? t('video_hls_unsupported') : t('video_load_error'));
+    });
+    retryButton.onclick = startVideo;
+    if (isHls && !canPlayHls) {
+      showVideoStatus(t('video_hls_unsupported'));
+    } else {
+      startVideo();
+    }
+  }
+}
+
+export function openLessonPlayerModal(lesson, onMarkComplete) {
+  const modalRoot = openModal(
     pickField(lesson, 'title'),
     `
-      ${mediaHtml}
+      ${renderLessonVideoPlayer(lesson)}
       <p style="margin-top:14px;color:var(--text-muted)">${escapeHtml(pickField(lesson, 'description'))}</p>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:10px;flex-wrap:wrap;">
         <span class="badge badge-level">⏱ ${Number(lesson.duration_minutes)} ${escapeHtml(t('minutes'))}</span>
-        <button id="mark-lesson-complete-btn" class="btn btn-success">✓ ${escapeHtml(t('mark_completed'))}</button>
+        ${onMarkComplete ? `<button id="mark-lesson-complete-btn" class="btn btn-success">✓ ${escapeHtml(t('mark_completed'))}</button>` : ''}
       </div>
     `,
     { large: true }
   );
+  if (!modalRoot) return;
+  bindLessonVideoPlayer(modalRoot, lesson);
 
-  if (source) {
-    const media = document.querySelector('[data-lesson-video]');
-    const status = document.querySelector('[data-video-status]');
-    const retryButton = document.querySelector('[data-video-retry]');
-    let iframeTimeout;
-    let retryCount = 0;
-    const showVideoStatus = (message) => {
-      status.textContent = message;
-      status.hidden = !message;
-    };
-
-    if (source.kind === 'iframe') {
-      const startIframe = () => {
-        clearTimeout(iframeTimeout);
-        showVideoStatus(t('video_loading'));
-        const url = new URL(source.src);
-        if (retryCount) url.searchParams.set('retry', String(retryCount));
-        media.src = url.href;
-        iframeTimeout = setTimeout(() => showVideoStatus(t('video_load_error')), 15000);
-      };
-      media.addEventListener('load', () => {
-        clearTimeout(iframeTimeout);
-        showVideoStatus('');
-      });
-      media.addEventListener('error', () => {
-        clearTimeout(iframeTimeout);
-        showVideoStatus(t('video_load_error'));
-      });
-      retryButton.onclick = () => {
-        retryCount += 1;
-        startIframe();
-      };
-      startIframe();
-    } else {
-      const isHls = source.kind === 'hls';
-      const canPlayHls = media.canPlayType('application/vnd.apple.mpegurl') !== '';
-      const startVideo = () => {
-        showVideoStatus(t('video_loading'));
-        media.load();
-      };
-      media.addEventListener('loadedmetadata', () => showVideoStatus(''));
-      media.addEventListener('canplay', () => showVideoStatus(''));
-      media.addEventListener('error', () => {
-        showVideoStatus(isHls && !canPlayHls ? t('video_hls_unsupported') : t('video_load_error'));
-      });
-      retryButton.onclick = startVideo;
-      if (isHls && !canPlayHls) {
-        showVideoStatus(t('video_hls_unsupported'));
-      } else {
-        startVideo();
-      }
-    }
-  } else if (hasVideoUrl) {
-    document.querySelector('[data-video-refresh]').onclick = async (event) => {
-      const button = event.currentTarget;
-      button.disabled = true;
+  if (onMarkComplete) {
+    const markCompleteButton = document.getElementById('mark-lesson-complete-btn');
+    markCompleteButton.onclick = async () => {
+      markCompleteButton.disabled = true;
       try {
-        const result = await api(`/api/student/lessons/${Number(lesson.id)}/access`);
-        openLessonPlayerModal(result.lesson, onMarkComplete);
+        await onMarkComplete(lesson.id);
+        closeModal();
       } catch (error) {
         showToast(error.message, 'error');
-        button.disabled = false;
+        markCompleteButton.disabled = false;
       }
     };
   }
-
-  const markCompleteButton = document.getElementById('mark-lesson-complete-btn');
-  markCompleteButton.onclick = async () => {
-    markCompleteButton.disabled = true;
-    try {
-      await onMarkComplete(lesson.id);
-      closeModal();
-    } catch (error) {
-      showToast(error.message, 'error');
-      markCompleteButton.disabled = false;
-    }
-  };
 }

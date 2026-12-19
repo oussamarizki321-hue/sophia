@@ -82,6 +82,7 @@ describe('SOFIA LANGUAGES E2E Suite', () => {
     assert.equal(rootIndex.status, 200);
     assert.equal(await rootIndex.text(), html);
     assert.match(html, /class="whatsapp-float"[\s\S]*?href="https:\/\/wa\.me\/212725996050"/);
+    assert.equal((html.match(/https:\/\/wa\.me\//g) || []).length, 1);
     assert.match(html, /data-whatsapp-label>واتساب<\/span>/);
     assert.match(html, /viewBox="0 0 448 512"/);
     const stylesheet = await fetch(`${baseUrl}/css/styles.css`);
@@ -128,6 +129,7 @@ describe('SOFIA LANGUAGES E2E Suite', () => {
 
     const offlineIndex = fs.readFileSync(path.resolve(__dirname, '../index.html'), 'utf8');
     assert.match(offlineIndex, /class="whatsapp-float"[\s\S]*?href="https:\/\/wa\.me\/212725996050"/);
+    assert.equal((offlineIndex.match(/https:\/\/wa\.me\//g) || []).length, 1);
     assert.match(offlineIndex, /viewBox="0 0 448 512"/);
     assert.match(offlineIndex, /whatsappLabel: 'واتساب'/);
     assert.match(offlineIndex, /whatsappLabel: 'WhatsApp'/);
@@ -166,17 +168,21 @@ describe('SOFIA LANGUAGES E2E Suite', () => {
     assert.match(appJs, /updateFloatingWhatsAppLabel\(\);[\s\S]*render\(\);/);
     assert.match(appHtml, /data-whatsapp-label/);
     assert.match(styles, /\.whatsapp-icon,[\s\S]*?flex: 0 0 32px;[\s\S]*?overflow: visible;/);
+    assert.doesNotMatch(`${componentsJs}\n${homeJs}\n${studentJs}`, /wa\.me|openWhatsAppRequest/);
     assert.match(componentsJs, /data-video-retry/);
     assert.match(componentsJs, /data-video-refresh/);
     assert.match(componentsJs, /video_load_error/);
     assert.match(componentsJs, /video_hls_unsupported/);
     assert.match(componentsJs, /markCompleteButton\.disabled = false/);
+    assert.match(homeJs, /course-detail-link/);
+    assert.match(homeJs, /data-nav="\/live-lessons\/\$\{ll\.id\}"/);
+    assert.match(homeJs, /data-inline-lesson-player/);
+    assert.match(appJs, /renderLiveLessonDetails/);
     assert.match(videoUrlJs, /youtube-nocookie\.com\/embed/);
-    assert.doesNotMatch(`${adminJs}\n${homeJs}\n${studentJs}`, /badge-(?:paid|free)|price_mad|pricing_type|adm_tab_payments|checkout|invoice/i);
+    assert.doesNotMatch(`${adminJs}\n${studentJs}`, /adm_tab_payments|checkout|invoice/i);
+    assert.doesNotMatch(`${adminJs}\n${homeJs}\n${studentJs}`, /credit.?card|cardholder|payment form|checkout/i);
     assert.doesNotMatch(i18n, /payment|paiement|المدفوعات|الدفع/i);
     assert.doesNotMatch(styles, /\.badge-(?:paid|free)\b/);
-    assert.match(componentsJs, /https:\/\/wa\.me\/212725996050/);
-    assert.match(componentsJs, /err\.status === 402/);
     assert.match(styles, /\.whatsapp-float \{[\s\S]*?position: fixed;[\s\S]*?inset-inline-end: 24px;/);
     assert.match(styles, /@media \(max-width: 600px\) \{[\s\S]*?\.whatsapp-float \{[\s\S]*?inset-inline-end: 16px;/);
     assert.doesNotMatch(appJs, /if \(state\.route !== '\/'\) \{\s*navigate\('\/'\);\s*\}\s*window\.scrollTo/);
@@ -397,6 +403,15 @@ describe('SOFIA LANGUAGES E2E Suite', () => {
     // Watch FREE lesson & mark progress
     const freeLesson = boot.recorded_lessons.find((rl) => rl.pricing_type === 'FREE');
     const paidLesson = boot.recorded_lessons.find((rl) => rl.pricing_type === 'PAID');
+    const publicFreeLesson = await fetch(`${baseUrl}/api/public/lessons/${freeLesson.id}`);
+    assert.equal(publicFreeLesson.status, 200);
+    assert.equal((await publicFreeLesson.json()).lesson.is_unlocked, true);
+    const publicPaidLesson = await fetch(`${baseUrl}/api/public/lessons/${paidLesson.id}`);
+    assert.equal(publicPaidLesson.status, 200);
+    const lockedPaidLesson = (await publicPaidLesson.json()).lesson;
+    assert.equal(lockedPaidLesson.is_unlocked, false);
+    assert.equal(lockedPaidLesson.video_url, '');
+
     const accessFree = await fetch(`${baseUrl}/api/student/lessons/${freeLesson.id}/access`, {
       headers: { Cookie: studentCookie },
     });

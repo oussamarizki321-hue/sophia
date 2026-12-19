@@ -174,4 +174,46 @@ router.get('/public/bootstrap', (req, res) => {
   });
 });
 
+router.get('/public/lessons/:id', (req, res) => {
+  const db = getDb();
+  const lesson = db
+    .prepare(
+      `SELECT rl.*, c.title_en AS course_title_en, c.title_fr AS course_title_fr,
+              c.title_ar AS course_title_ar, c.level, l.code AS language_code,
+              l.name_en AS language_name_en, l.name_fr AS language_name_fr,
+              l.name_ar AS language_name_ar, l.flag AS language_flag
+       FROM recorded_lessons rl
+       JOIN courses c ON c.id = rl.course_id
+       JOIN languages l ON l.id = c.language_id
+       WHERE rl.id = ? AND rl.is_published = 1 AND c.is_published = 1 AND l.is_published = 1`
+    )
+    .get(Number(req.params.id));
+
+  if (!lesson) return res.status(404).json({ error: 'Recorded lesson not found' });
+
+  const studentId = req.auth?.role === 'student' ? req.auth.userId : null;
+  const isAdmin = req.auth?.role === 'admin';
+  const enrolled = studentId
+    ? Boolean(
+        db.prepare('SELECT id FROM enrollments WHERE student_id = ? AND course_id = ?')
+          .get(studentId, lesson.course_id)
+      )
+    : false;
+  const accessAllowed =
+    isAdmin ||
+    ((lesson.access_mode !== 'enrolled_only' || enrolled) &&
+      (lesson.pricing_type !== 'PAID' ||
+        hasConfirmedPayment(db, studentId, 'recorded_lesson', lesson.id) ||
+        hasConfirmedPayment(db, studentId, 'course', lesson.course_id)));
+
+  res.json({
+    lesson: {
+      ...lesson,
+      has_video: Boolean(lesson.video_url),
+      video_url: accessAllowed ? lesson.video_url : '',
+      is_unlocked: accessAllowed,
+    },
+  });
+});
+
 module.exports = router;

@@ -172,8 +172,7 @@ textarea {
 }
 
 .whatsapp-icon,
-.whatsapp-float svg,
-.whatsapp-link svg {
+.whatsapp-float svg {
   flex: 0 0 32px;
   width: 32px;
   height: 32px;
@@ -183,18 +182,19 @@ textarea {
   fill: currentColor;
 }
 
-.whatsapp-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-}
-
 .whatsapp-float-label {
   font-size: 0.9rem;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.course-detail-link,
+.desktop-lesson-detail {
+  display: inline-flex;
+}
+
+.mobile-lesson-watch {
+  display: none;
 }
 
 .lesson-video-frame {
@@ -1338,6 +1338,8 @@ th {
   .nav-links,
   .nav-actions .desktop-only { display: none !important; }
   .mobile-menu-btn { display: inline-flex; }
+  .desktop-lesson-detail { display: none !important; }
+  .mobile-lesson-watch { display: inline-flex; }
   .grid-4, .grid-3, .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .footer-grid { grid-template-columns: 1fr; }
   .grid-4, .grid-3, .grid-2 { gap: 16px; }
@@ -1401,7 +1403,12 @@ th {
     inset-inline-end: 16px;
     bottom: 82px;
     width: 54px;
+    min-width: 54px;
     height: 54px;
+    padding: 0;
+  }
+  .whatsapp-float-label {
+    display: none;
   }
 
   .hero {
@@ -1517,16 +1524,19 @@ th {
     padding-inline-start: 8px;
   }
   .hero-cta {
+    position: absolute;
+    top: calc(76% + 80px);
+    inset-inline: 5%;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
-    margin-top: 16px;
+    gap: 8px;
+    margin: 0;
     padding-bottom: 0;
   }
-  .hero-content-wrap .hero-cta .btn {
+  .hero-main-area > .hero-cta .btn {
     min-width: 0;
-    padding: 7px 5px;
-    font-size: clamp(0.54rem, 2.2vw, 0.65rem);
+    padding: 9px 6px;
+    font-size: clamp(0.62rem, 2.5vw, 0.78rem);
     line-height: 1.35;
     white-space: normal;
   }
@@ -1588,7 +1598,7 @@ th {
   .hero { min-height: 0; }
   .hero h1 { font-size: clamp(1.12rem, 5.2vw, 1.4rem); }
   .hero-cta { gap: 6px; }
-  .hero-content-wrap .hero-cta .btn { padding: 6px 4px; }
+  .hero-main-area > .hero-cta .btn { padding: 8px 4px; }
   .dash-sidebar { padding: 10px; }
   .dash-nav-btn { padding: 10px 12px; font-size: 0.84rem; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

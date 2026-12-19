@@ -1,7 +1,14 @@
 import { api, subscribeToEvents } from './api.js';
 import { getLang, setLang, t, pickField, translateError } from './i18n.js';
 import { showToast, openAdminSecretModal, openAuthModal, escapeHtml } from './components.js';
-import { renderNavbar, renderHomePage, bindHomeEvents } from './home.js';
+import {
+  renderNavbar,
+  renderHomePage,
+  renderCourseDetails,
+  renderLessonDetails,
+  renderLiveLessonDetails,
+  bindHomeEvents,
+} from './home.js';
 import { renderStudentDashboard, bindStudentEvents } from './student.js';
 import { renderAdminDashboard, bindAdminEvents } from './admin.js';
 
@@ -28,6 +35,7 @@ function navigate(path) {
   state.route = path;
   if (window.location.pathname !== path) {
     history.pushState({}, '', path);
+    if (/^\/(?:courses|lessons)\/\d+$/.test(path)) window.scrollTo(0, 0);
   }
   render();
 }
@@ -193,6 +201,25 @@ async function render() {
     bodyHtml = await renderStudentDashboard({
       bootstrap: state.bootstrap,
       activeTab: state.studentTab,
+    });
+  } else if (/^\/courses\/\d+$/.test(state.route)) {
+    bodyHtml = renderCourseDetails({
+      bootstrap: state.bootstrap,
+      courseId: state.route.split('/')[2],
+    });
+  } else if (/^\/lessons\/\d+$/.test(state.route)) {
+    try {
+      bodyHtml = await renderLessonDetails({
+        lessonId: state.route.split('/')[2],
+        auth: state.bootstrap.auth,
+      });
+    } catch (error) {
+      bodyHtml = `<main class="container section"><div class="alert-warn">${escapeHtml(translateError(error.message))}</div><button class="btn btn-outline" data-nav="/"> ${escapeHtml(t('back_to_courses'))}</button></main>`;
+    }
+  } else if (/^\/live-lessons\/\d+$/.test(state.route)) {
+    bodyHtml = renderLiveLessonDetails({
+      bootstrap: state.bootstrap,
+      liveLessonId: state.route.split('/')[2],
     });
   } else {
     bodyHtml = renderHomePage({
